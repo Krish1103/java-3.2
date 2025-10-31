@@ -1,0 +1,184 @@
+package com.example.model;
+
+import javax.persistence.*;
+
+@Entity
+@Table(name = "employee")
+public class Employee {
+
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    private int id;
+
+    private String name;
+    private String department;
+    private double salary;
+
+    public Employee() {}
+
+    public Employee(String name, String department, double salary) {
+        this.name = name;
+        this.department = department;
+        this.salary = salary;
+    }
+
+    // Getters and Setters
+    public int getId() { return id; }
+    public String getName() { return name; }
+    public String getDepartment() { return department; }
+    public double getSalary() { return salary; }
+    public void setName(String name) { this.name = name; }
+    public void setDepartment(String department) { this.department = department; }
+    public void setSalary(double salary) { this.salary = salary; }
+}
+package com.example.dao;
+
+import java.util.List;
+import javax.persistence.*;
+import org.springframework.stereotype.Repository;
+import com.example.model.Employee;
+
+@Repository
+public class EmployeeDAO {
+
+    @PersistenceContext
+    private EntityManager entityManager;
+
+    public void save(Employee emp) {
+        entityManager.persist(emp);
+    }
+
+    public Employee getById(int id) {
+        return entityManager.find(Employee.class, id);
+    }
+
+    public List<Employee> getAll() {
+        return entityManager.createQuery("from Employee", Employee.class).getResultList();
+    }
+
+    public void update(Employee emp) {
+        entityManager.merge(emp);
+    }
+
+    public void delete(int id) {
+        Employee emp = getById(id);
+        if (emp != null) {
+            entityManager.remove(emp);
+        }
+    }
+}
+package com.example.service;
+
+import java.util.List;
+import javax.transaction.Transactional;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Service;
+import com.example.dao.EmployeeDAO;
+import com.example.model.Employee;
+
+@Service
+@Transactional
+public class EmployeeService {
+
+    @Autowired
+    private EmployeeDAO employeeDAO;
+
+    public void addEmployee(Employee emp) {
+        employeeDAO.save(emp);
+    }
+
+    public List<Employee> listEmployees() {
+        return employeeDAO.getAll();
+    }
+
+    public void updateEmployee(Employee emp) {
+        employeeDAO.update(emp);
+    }
+
+    public void deleteEmployee(int id) {
+        employeeDAO.delete(id);
+    }
+}
+package com.example.config;
+
+import java.util.Properties;
+import javax.sql.DataSource;
+import org.hibernate.jpa.HibernatePersistenceProvider;
+import org.springframework.context.annotation.*;
+import org.springframework.jdbc.datasource.DriverManagerDataSource;
+import org.springframework.orm.jpa.*;
+import org.springframework.transaction.annotation.EnableTransactionManagement;
+
+@Configuration
+@ComponentScan(basePackages = "com.example")
+@EnableTransactionManagement
+public class AppConfig {
+
+    @Bean
+    public DataSource dataSource() {
+        DriverManagerDataSource ds = new DriverManagerDataSource();
+        ds.setDriverClassName("com.mysql.cj.jdbc.Driver");
+        ds.setUrl("jdbc:mysql://localhost:3306/spring_hibernate_db");
+        ds.setUsername("root");
+        ds.setPassword("your_password");
+        return ds;
+    }
+
+    @Bean
+    public LocalContainerEntityManagerFactoryBean entityManagerFactory() {
+        LocalContainerEntityManagerFactoryBean em = new LocalContainerEntityManagerFactoryBean();
+        em.setDataSource(dataSource());
+        em.setPackagesToScan("com.example.model");
+        em.setPersistenceProviderClass(HibernatePersistenceProvider.class);
+
+        Properties props = new Properties();
+        props.put("hibernate.dialect", "org.hibernate.dialect.MySQL8Dialect");
+        props.put("hibernate.hbm2ddl.auto", "update");
+        props.put("hibernate.show_sql", "true");
+        em.setJpaProperties(props);
+
+        return em;
+    }
+
+    @Bean
+    public JpaTransactionManager transactionManager() {
+        JpaTransactionManager tm = new JpaTransactionManager();
+        tm.setEntityManagerFactory(entityManagerFactory().getObject());
+        return tm;
+    }
+}
+package com.example;
+
+import org.springframework.context.annotation.AnnotationConfigApplicationContext;
+import com.example.config.AppConfig;
+import com.example.model.Employee;
+import com.example.service.EmployeeService;
+
+public class MainApp {
+    public static void main(String[] args) {
+        AnnotationConfigApplicationContext context =
+                new AnnotationConfigApplicationContext(AppConfig.class);
+
+        EmployeeService service = context.getBean(EmployeeService.class);
+
+        // Create
+        service.addEmployee(new Employee("Alice", "IT", 60000));
+        service.addEmployee(new Employee("Bob", "HR", 55000));
+
+        // Read
+        System.out.println("All Employees:");
+        service.listEmployees().forEach(
+                e -> System.out.println(e.getId() + " | " + e.getName() + " | " + e.getDepartment() + " | " + e.getSalary())
+        );
+
+        // Update
+        Employee emp = service.listEmployees().get(0);
+        emp.setSalary(70000);
+        service.updateEmployee(emp);
+
+        // Delete
+        service.deleteEmployee(emp.getId());
+
+        context.close();
+    }
+}
